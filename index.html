@@ -13,7 +13,7 @@ body{margin:0;min-height:100vh;display:grid;place-items:center;padding:16px;back
 .bezel p{margin:0 0 10px;font-size:16px;letter-spacing:2px}
 .bezel p::before{content:"● ";color:#ff5a5a}
 .lcd{border:6px solid #2f3b22;background:#9bbc0f;position:relative;line-height:0}
-.lcd::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(transparent 0 3px,rgba(20,40,10,.18) 3px 4px)}
+
 canvas#view{width:100%;aspect-ratio:4/3}
 h1{font:700 32px "Pixelify Sans",monospace;color:#0d4a66;margin:18px 0}
 .pad{display:flex;justify-content:space-between;align-items:center;gap:12px}
@@ -61,7 +61,7 @@ h1{font-size:22px;margin:8px 0}
 #msg{margin:8px 0 0;line-height:1.1}
 .speaker{display:none}
 .about{justify-self:center;max-width:400px;padding:6px 12px;text-align:center}
-.about h2,.about p:first-of-type{display:none}
+.about h2,.about p:nth-of-type(-n+2){display:none}
 .about p{margin:0}
 }
 @media(min-width:600px) and (max-width:880px){
@@ -80,9 +80,19 @@ h1{font-size:17px}
 .sys{gap:8px}.sys button,.sys a{font-size:14px;padding:6px 10px}
 .about{grid-column:2;grid-row:1;padding:8px 6px;font-size:14px;line-height:1.15;text-align:left}
 .about h2{display:block;font-size:16px}
-.about p:first-of-type{display:block}
+.about p:nth-of-type(-n+2){display:block}
 .about p{margin:0 0 6px}
 }
+@media(min-width:881px){
+body{grid-template-columns:1fr minmax(0,620px) 1fr}
+.gameboy{max-width:max(400px,min(620px,calc((100vh - 330px)*1.333 + 68px)))}
+}
+@media(max-width:599px){
+body{grid-template-columns:minmax(0,1fr) 80px;gap:4px;padding:4px}
+.gameboy{padding:5px}.bezel{padding:4px 3px 6px}.lcd{border-width:3px}
+.about{font-size:13px;padding:6px 4px}
+}
+.about p{display:block!important}
 </style>
 </head>
 <body>
@@ -108,9 +118,10 @@ h1{font-size:17px}
   <div class="speaker" aria-hidden="true"></div>
 </main>
 <aside class="about">
-  <h2>About</h2>
-  <p>Draw in the air using your webcam. The page tracks pink, green, blue, red, orange, yellow and purple objects and turns their path into neon lines.</p>
-  <p>Your video stays on your device.</p>
+  <h2>How to play</h2>
+  <p>Press Start and allow the camera.</p>
+  <p>Hold up a brightly colored object and move it to draw.</p>
+  <p>Clear wipes the screen. Save keeps your picture.</p>
 </aside>
 
 <script>
@@ -132,11 +143,13 @@ const view = $('view').getContext('2d');
 view.fillStyle = '#9bbc0f';
 view.fillRect(0, 0, W, H);
 const paint = make(W, H).getContext('2d');
+const core = make(W, H).getContext('2d');   // white centres, always on top
 const small = make(SW, SH).getContext('2d', { willReadFrequently: true });
 const video = document.createElement('video');
 video.playsInline = true;
 video.muted = true;
 let last = COLORS.map(() => null);
+const lost = COLORS.map(() => 0);
 
 // Link to the repo automatically when hosted on GitHub Pages
 if (location.hostname.endsWith('.github.io')) {
@@ -180,7 +193,7 @@ function findTip(mask) {
   return best;
 }
 
-function line(a, b, color, width, glow) {
+function line(paint, a, b, color, width, glow) {
   paint.strokeStyle = paint.shadowColor = color;
   paint.lineWidth = width;
   paint.shadowBlur = glow;
@@ -216,14 +229,24 @@ function loop() {
 
   const tips = masks.map(findTip);
   tips.forEach((tip, k) => {
-    if (tip && last[k]) {
-      line(last[k], tip, COLORS[k].ink, 10, 20);
-      line(last[k], tip, '#fff', 3, 0);
+    if (!tip) {
+      if (++lost[k] > 8) last[k] = null;   // bridge short detection dropouts
+      return;
+    }
+    lost[k] = 0;
+    const p = last[k];
+    const near = p && Math.hypot(tip.x - p.x, tip.y - p.y) < 180;
+    if (near) {                            // smooth out jitter
+      tip.x = p.x + (tip.x - p.x) * 0.6;
+      tip.y = p.y + (tip.y - p.y) * 0.6;
+      line(paint, p, tip, COLORS[k].ink, 10, 20);
+      line(core, p, tip, '#fff', 3, 0);
     }
     last[k] = tip;
   });
 
   view.drawImage(paint.canvas, 0, 0);
+  view.drawImage(core.canvas, 0, 0);
   tips.forEach((tip, k) => {
     if (!tip) return;
     view.strokeStyle = COLORS[k].ink;
@@ -247,7 +270,7 @@ $('start').onclick = async () => {
     $('msg').textContent = 'Camera did not start. Allow camera access, close other camera apps and try again.';
   }
 };
-$('clear').onclick = () => paint.clearRect(0, 0, W, H);
+$('clear').onclick = () => [paint, core].forEach(c => c.clearRect(0, 0, W, H));
 $('save').onclick = () => {
   const a = document.createElement('a');
   a.download = 'neon_art.png';
