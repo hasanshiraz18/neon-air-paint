@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neon Air Paint</title>
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;700&family=VT323&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:16px;background:#d6f1ff;color:#0c3447;font:20px/1.2 "VT323",monospace;text-align:center}
+.gameboy{width:100%;max-width:400px;background:#7fd8ee;padding:20px;border-radius:16px 16px 72px 16px;box-shadow:inset -6px -6px 0 #4fb3cc,inset 4px 4px 0 #c4f4ff,0 16px 0 #3d8fb0}
+.bezel{background:#1f5c78;padding:16px 20px 20px;border-radius:12px 12px 40px 12px;color:#e8e4d8}
+.bezel p{margin:0 0 10px;font-size:16px;letter-spacing:2px}
+.bezel p::before{content:"● ";color:#ff5a5a}
+.lcd{border:6px solid #2f3b22;background:#9bbc0f;position:relative;line-height:0}
+.lcd::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(transparent 0 3px,rgba(20,40,10,.18) 3px 4px)}
+canvas#view{width:100%;aspect-ratio:4/3}
+h1{font:700 32px "Pixelify Sans",monospace;color:#0d4a66;margin:18px 0}
+.pad{display:flex;justify-content:space-between;align-items:center;gap:12px}
+button,a{font:inherit;cursor:pointer;color:#0c3447;text-decoration:none}
+.ab{display:flex;gap:12px}
+.ab button{width:76px;height:76px;border-radius:50%;border:0;background:#00a9c9;color:#fff;box-shadow:0 5px 0 #006b80}
+.sys{display:flex;justify-content:center;flex-wrap:wrap;gap:16px;margin-top:22px}
+.sys button,.sys a{background:#3d86b8;color:#fff;border:0;border-radius:20px;padding:8px 14px;box-shadow:0 3px 0 #1f5c78;font-size:18px}
+button:active{transform:translateY(3px);box-shadow:none}
+button:disabled{opacity:.5}
+.inks{flex-wrap:wrap;row-gap:0;display:flex;justify-content:center;gap:18px;margin-top:10px;font-size:16px}
+.inks i{display:inline-block;width:10px;height:10px;margin-right:6px;background:var(--c);box-shadow:0 0 8px var(--c)}
+.dpad{flex:none;width:84px;height:84px;background:#164a63;clip-path:polygon(33% 0,67% 0,67% 33%,100% 33%,100% 67%,67% 67%,67% 100%,33% 100%,33% 67%,0 67%,0 33%,33% 33%);background-image:radial-gradient(circle,#1f5c78 0 12px,transparent 13px)}
+.speaker{width:90px;height:44px;margin:18px 4px -4px auto;transform:rotate(-25deg);background:repeating-linear-gradient(90deg,#3d96b0 0 6px,transparent 6px 16px);border-radius:8px}
+#msg{margin:16px 0 0}
+body{grid-template-columns:1fr minmax(0,400px) 1fr;gap:24px;align-items:center}
+.gameboy{grid-column:2;padding:14px}
+.about{grid-column:3;justify-self:start;max-width:240px;background:#fff;border:3px solid #00a9c9;border-radius:12px;box-shadow:0 6px 0 #7fd8ee;padding:14px 18px;text-align:left}
+.about h2{font:700 22px "Pixelify Sans",monospace;margin:0 0 8px}
+.about p{margin:0 0 8px}
+.ab button{width:64px;height:64px}
+.dpad{transform:scale(.85)}
+@media(max-width:599px){body{grid-template-columns:minmax(0,400px);justify-content:center}.gameboy,.about{grid-column:1}.about{justify-self:stretch;max-width:none}}
+body{background:linear-gradient(160deg,#d6f1ff,#a6e6f5,#c9e2ff,#d6f1ff);background-size:300% 300%;animation:sky 16s ease infinite;overflow-x:hidden}
+@keyframes sky{50%{background-position:100% 100%}}
+.gameboy,.about{position:relative;z-index:1}
+.bit{position:fixed;bottom:-40px;pointer-events:none;background:#fff;opacity:.8;box-shadow:0 0 10px #35cfe8;animation:rise linear infinite}
+@keyframes rise{to{transform:translate(40px,-115vh) rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){body,.bit{animation:none}.bit{display:none}}
+.deco{position:fixed;pointer-events:none;line-height:1;text-shadow:0 0 8px #fff;animation:bob ease-in-out infinite alternate}
+.cloud{position:fixed;pointer-events:none;width:90px;height:28px;background:#fff;opacity:.85;box-shadow:20px -18px 0 -2px #fff,-22px 8px 0 -6px #fff,48px 8px 0 -6px #fff;animation:drift linear infinite}
+@keyframes bob{to{transform:translateY(-18px) rotate(15deg)}}
+@keyframes drift{from{left:-160px}to{left:110vw}}
+@media(prefers-reduced-motion:reduce){.deco{animation:none}.cloud{display:none}}
+@media(max-width:599px){.deco{display:none}}
+@media(max-width:599px){
+body{height:100vh;height:100dvh;min-height:0;overflow:hidden;padding:8px;gap:8px;align-content:center;justify-items:center;font-size:17px}
+.gameboy{width:min(100%,400px,calc((100vh - 420px)*1.333 + 76px));width:min(100%,400px,calc((100dvh - 420px)*1.333 + 76px));min-width:260px;padding:10px}
+.bezel{padding:8px 12px 10px}.bezel p{margin-bottom:4px}
+.inks{flex-wrap:wrap;row-gap:0;margin-top:6px}
+h1{font-size:22px;margin:8px 0}
+.dpad{width:64px;height:64px;transform:none}
+.ab button{width:56px;height:56px}
+.sys{margin-top:10px}
+#msg{margin:8px 0 0;line-height:1.1}
+.speaker{display:none}
+.about{justify-self:center;max-width:400px;padding:6px 12px;text-align:center}
+.about h2,.about p:first-of-type{display:none}
+.about p{margin:0}
+}
+@media(min-width:600px) and (max-width:880px){
+body{grid-template-columns:minmax(0,400px) minmax(150px,220px);justify-content:center;gap:16px}
+.gameboy{grid-column:1}.about{grid-column:2;font-size:17px;padding:10px 12px}
+.deco{display:none}
+}
+@media(max-width:599px){
+body{grid-template-columns:minmax(0,1fr) 96px;gap:6px;padding:6px}
+.gameboy{grid-column:1;grid-row:1;width:100%;min-width:0;padding:8px}
+.bezel{padding:6px 6px 8px}
+.inks{flex-wrap:wrap;row-gap:0;gap:6px;font-size:13px}.inks i{margin-right:3px;width:7px;height:7px}
+h1{font-size:17px}
+.pad{gap:4px}.dpad{width:48px;height:48px;background-image:none}
+.ab{gap:6px}.ab button{width:48px;height:48px;padding:0;font-size:15px}
+.sys{gap:8px}.sys button,.sys a{font-size:14px;padding:6px 10px}
+.about{grid-column:2;grid-row:1;padding:8px 6px;font-size:14px;line-height:1.15;text-align:left}
+.about h2{display:block;font-size:16px}
+.about p:first-of-type{display:block}
+.about p{margin:0 0 6px}
+}
+</style>
+</head>
+<body>
+<main class="gameboy">
+  <div class="bezel">
+    <p>POWER</p>
+    <div class="lcd"><canvas id="view" width="640" height="480"></canvas></div>
+    <div class="inks"><span><i style="--c:#ff00ff"></i>Pink</span><span><i style="--c:#00ff66"></i>Green</span><span><i style="--c:#2a8cff"></i>Blue</span><span><i style="--c:#ff2a2a"></i>Red</span><span><i style="--c:#ff8c1a"></i>Orange</span><span><i style="--c:#ffe600"></i>Yellow</span><span><i style="--c:#9b4dff"></i>Purple</span></div>
+  </div>
+  <h1>NEON PAINT BOY</h1>
+  <div class="pad">
+    <div class="dpad" aria-hidden="true"></div>
+    <div class="ab">
+      <button id="clear">CLEAR</button>
+      <button id="save">SAVE</button>
+    </div>
+  </div>
+  <div class="sys">
+    <button id="start">START</button>
+    <a id="code" href="https://github.com" target="_blank" rel="noopener">VIEW CODE</a>
+  </div>
+  <p id="msg">Press START, then draw with a brightly colored object.</p>
+  <div class="speaker" aria-hidden="true"></div>
+</main>
+<aside class="about">
+  <h2>About</h2>
+  <p>Draw in the air using your webcam. The page tracks pink, green, blue, red, orange, yellow and purple objects and turns their path into neon lines.</p>
+  <p>Your video stays on your device.</p>
+</aside>
+
+<script>
+// Same HSV ranges as the Python version (OpenCV scale: H 0-179, S and V 0-255)
+const COLORS = [
+  { lo: [140, 112, 110], hi: [169, 255, 255], ink: '#ff00ff' }, // pink
+  { lo: [40, 70, 70],    hi: [80, 255, 255],  ink: '#00ff66' }, // green
+  { lo: [100, 120, 60],  hi: [124, 255, 255], ink: '#2a8cff' }, // blue
+  { lo: [170, 150, 80],  hi: [6, 255, 255],   ink: '#ff2a2a' }, // red (wraps around)
+  { lo: [8, 170, 120],   hi: [20, 255, 255],  ink: '#ff8c1a' }, // orange
+  { lo: [22, 110, 110],  hi: [36, 255, 255],  ink: '#ffe600' }, // yellow
+  { lo: [125, 80, 60],   hi: [139, 255, 255], ink: '#9b4dff' }  // purple
+];
+const W = 640, H = 480, SW = 160, SH = 120;   // detect on a small copy for speed
+const $ = id => document.getElementById(id);
+const make = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+
+const view = $('view').getContext('2d');
+view.fillStyle = '#9bbc0f';
+view.fillRect(0, 0, W, H);
+const paint = make(W, H).getContext('2d');
+const small = make(SW, SH).getContext('2d', { willReadFrequently: true });
+const video = document.createElement('video');
+video.playsInline = true;
+video.muted = true;
+let last = COLORS.map(() => null);
+
+// Link to the repo automatically when hosted on GitHub Pages
+if (location.hostname.endsWith('.github.io')) {
+  const user = location.hostname.split('.')[0];
+  const repo = location.pathname.split('/')[1];
+  $('code').href = `https://github.com/${user}/${repo || location.hostname}`;
+}
+
+function toHSV(r, g, b) {
+  const v = Math.max(r, g, b), d = v - Math.min(r, g, b);
+  let h = 0;
+  if (d) {
+    if (v === r) h = 60 * (g - b) / d;
+    else if (v === g) h = 120 + 60 * (b - r) / d;
+    else h = 240 + 60 * (r - g) / d;
+    if (h < 0) h += 360;
+  }
+  return [h / 2, v ? d / v * 255 : 0, v];
+}
+
+// Find the largest blob in a mask and return its top-middle point
+function findTip(mask) {
+  let best = null;
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i]) continue;
+    const stack = [i];
+    mask[i] = 0;
+    let n = 0, minX = SW, maxX = 0, minY = SH;
+    while (stack.length) {
+      const p = stack.pop(), x = p % SW, y = (p / SW) | 0;
+      n++;
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y);
+      for (const q of [x > 0 ? p - 1 : -1, x < SW - 1 ? p + 1 : -1, p - SW, p + SW]) {
+        if (mask[q]) { mask[q] = 0; stack.push(q); }
+      }
+    }
+    if (n > 30 && (!best || n > best.n)) {
+      best = { n, x: (minX + maxX) / 2 * (W / SW), y: minY * (H / SH) };
+    }
+  }
+  return best;
+}
+
+function line(a, b, color, width, glow) {
+  paint.strokeStyle = paint.shadowColor = color;
+  paint.lineWidth = width;
+  paint.shadowBlur = glow;
+  paint.lineCap = 'round';
+  paint.beginPath();
+  paint.moveTo(a.x, a.y);
+  paint.lineTo(b.x, b.y);
+  paint.stroke();
+}
+
+function loop() {
+  // mirrored camera frame
+  view.save();
+  view.translate(W, 0);
+  view.scale(-1, 1);
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const cw = Math.min(vw, vh * W / H), ch = cw * H / W;
+  view.drawImage(video, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, W, H);
+  view.restore();
+
+  small.drawImage(view.canvas, 0, 0, SW, SH);
+  const px = small.getImageData(0, 0, SW, SH).data;
+  const masks = COLORS.map(() => new Uint8Array(SW * SH));
+  for (let i = 0; i < SW * SH; i++) {
+    const hsv = toHSV(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+    COLORS.forEach((c, k) => {
+      const hueOK = c.lo[0] <= c.hi[0]
+        ? hsv[0] >= c.lo[0] && hsv[0] <= c.hi[0]
+        : hsv[0] >= c.lo[0] || hsv[0] <= c.hi[0];
+      if (hueOK && hsv[1] >= c.lo[1] && hsv[2] >= c.lo[2]) masks[k][i] = 1;
+    });
+  }
+
+  const tips = masks.map(findTip);
+  tips.forEach((tip, k) => {
+    if (tip && last[k]) {
+      line(last[k], tip, COLORS[k].ink, 10, 20);
+      line(last[k], tip, '#fff', 3, 0);
+    }
+    last[k] = tip;
+  });
+
+  view.drawImage(paint.canvas, 0, 0);
+  tips.forEach((tip, k) => {
+    if (!tip) return;
+    view.strokeStyle = COLORS[k].ink;
+    view.lineWidth = 3;
+    view.beginPath();
+    view.arc(tip.x, tip.y, 12, 0, Math.PI * 2);
+    view.stroke();
+  });
+  requestAnimationFrame(loop);
+}
+
+$('start').onclick = async () => {
+  $('start').disabled = true;
+  try {
+    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: W, height: H } });
+    await video.play();
+    $('msg').textContent = 'Hold up a brightly colored object and draw.';
+    loop();
+  } catch (e) {
+    $('start').disabled = false;
+    $('msg').textContent = 'Camera did not start. Allow camera access, close other camera apps and try again.';
+  }
+};
+$('clear').onclick = () => paint.clearRect(0, 0, W, H);
+$('save').onclick = () => {
+  const a = document.createElement('a');
+  a.download = 'neon_art.png';
+  a.href = view.canvas.toDataURL('image/png');
+  a.click();
+};
+
+// floating pixel bubbles
+for (let i = 0; i < 12; i++) {
+  const b = document.createElement('span');
+  const size = 6 + Math.random() * 14;
+  b.className = 'bit';
+  b.style.cssText = `left:${(i * 8 + 3)}vw;width:${size}px;height:${size}px;animation-duration:${9 + Math.random() * 12}s;animation-delay:-${Math.random() * 20}s`;
+  document.body.appendChild(b);
+}
+
+// drifting clouds
+for (let i = 0; i < 4; i++) {
+  const c = document.createElement('span');
+  c.className = 'cloud';
+  c.style.cssText = `top:${5 + i * 24}vh;animation-duration:${35 + i * 9}s;animation-delay:-${i * 13}s`;
+  document.body.appendChild(c);
+}
+// vector shapes in evenly spaced slots: two columns on each side
+const SVG = [
+  '<path d="M20 3l5 11 12 2-9 8 2 12-10-6-10 6 2-12-9-8 12-2z"/>',          // star
+  '<path d="M20 35C4 24 3 14 8 9s10-3 12 2c2-5 7-7 12-2s4 15-12 26z"/>',    // heart
+  '<circle cx="20" cy="20" r="14" fill="none" stroke="currentColor" stroke-width="6"/>', // ring
+  '<path d="M20 4l17 31H3z"/>',                                             // triangle
+  '<path d="M15 4h10v11h11v10H25v11H15V25H4V15h11z"/>',                     // plus
+  '<path d="M3 24q8-16 17 0t17 0" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>' // wave
+];
+const COLS = [3, 13, 83, 93], ROWS = [6, 30, 54, 78];
+let n = 0;
+COLS.forEach((x, col) => ROWS.forEach((y, row) => {
+  const d = document.createElement('span');
+  d.className = 'deco';
+  d.innerHTML = `<svg viewBox="0 0 40 40" width="34" height="34" fill="currentColor">${SVG[n % SVG.length]}</svg>`;
+  d.style.cssText = `left:${x}vw;top:${y + (col % 2) * 12}vh;color:${['#00a9c9', '#3d86b8', '#fff'][n % 3]};animation-duration:${3 + n % 4}s`;
+  document.body.appendChild(d);
+  n++;
+}));
+</script>
+</body>
+</html>
