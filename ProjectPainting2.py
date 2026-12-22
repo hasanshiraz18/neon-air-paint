@@ -55,7 +55,8 @@ def main():
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
     last = [None] * len(COLORS)
-    canvas = None
+    lost = [0] * len(COLORS)
+    canvas = core = None
 
     while True:
         success, img = cap.read()
@@ -64,19 +65,29 @@ def main():
             break
         img = cv2.flip(img, 1)  # mirror view
         if canvas is None:
-            canvas = np.zeros_like(img)
+            canvas, core = np.zeros_like(img), np.zeros_like(img)
         hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
 
         tips = []
         for i, (_, lower, upper, ink) in enumerate(COLORS):
             tip = find_tip(make_mask(hsv, lower, upper))
-            if tip and last[i]:
-                cv2.line(canvas, last[i], tip, ink, 10, cv2.LINE_AA)
-                cv2.line(canvas, last[i], tip, (255, 255, 255), 3, cv2.LINE_AA)
-            last[i] = tip
+            if tip:
+                lost[i] = 0
+                prev = last[i]
+                if prev and np.hypot(tip[0] - prev[0], tip[1] - prev[1]) < 180:
+                    # smooth out jitter
+                    tip = (int(prev[0] + (tip[0] - prev[0]) * 0.6),
+                           int(prev[1] + (tip[1] - prev[1]) * 0.6))
+                    cv2.line(canvas, prev, tip, ink, 10, cv2.LINE_AA)
+                    cv2.line(core, prev, tip, (255, 255, 255), 3, cv2.LINE_AA)
+                last[i] = tip
+            else:
+                lost[i] += 1
+                if lost[i] > 8:  # bridge short detection dropouts
+                    last[i] = None
             tips.append((tip, ink))
 
-        out = add_glow(img, canvas)
+        out = cv2.add(add_glow(img, canvas), core)
         for tip, ink in tips:
             if tip:
                 cv2.circle(out, tip, 12, ink, 2, cv2.LINE_AA)
@@ -87,6 +98,7 @@ def main():
             break
         if key == ord('c'):
             canvas[:] = 0
+            core[:] = 0
         if key == ord('s'):
             cv2.imwrite("neon_art.png", out)
 
