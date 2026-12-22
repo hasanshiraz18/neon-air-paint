@@ -2,7 +2,7 @@
 
 My first computer vision project. Draw in the air with a colored object, and your webcam turns its movement into glowing neon lines.
 
-**Live demo:** https://YOUR-USERNAME.github.io/neon-air-paint/
+**Live demo:** https://hasanshiraz18.github.io/neon-air-paint/
 
 ## Features
 - Tracks colored objects in real time
