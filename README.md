@@ -8,7 +8,7 @@ My first computer vision project. Draw in the air with a colored object, and you
 - Tracks colored objects in real time
 - Neon glow drawing effect
 - Clear and save your artwork
-- Browser version with a retro handheld design
+- Browser version with a handheld design
 
 ## What I learned
 - **Webcam input:** reading video frame by frame with OpenCV
