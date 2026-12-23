@@ -7,15 +7,31 @@ import streamlit as st
 from streamlit_webrtc import VideoProcessorBase, webrtc_streamer
 
 st.set_page_config(page_title="Neon Air Paint", page_icon="🎨", layout="wide")
-st.caption("🔒 Your webcam video is processed live and is not saved. Nothing is stored unless you click Capture snapshot.")
-# name, HSV lower, HSV upper, BGR
+
+# name, HSV lower, HSV upper, BGR, enabled by default
+# Red wraps around the hue scale (172..179 and 0..8), so its lower hue is
+# bigger than its upper hue. make_mask() handles that case.
+# Red and orange are off by default because skin tones fall in the same hues.
 COLORS = [
-    ("PINK",  (140, 112, 110), (169, 255, 255), (255, 0, 255)),
-    ("GREEN", (40, 70, 70),    (80, 255, 255),  (0, 255, 0)),
-    ("BLUE",  (100, 120, 60),  (130, 255, 255), (255, 120, 0)),
+    ("PINK",   (140, 112, 110), (169, 255, 255), (255, 0, 255),   True),
+    ("GREEN",  (40, 70, 70),    (80, 255, 255),  (0, 255, 0),     True),
+    ("BLUE",   (100, 120, 60),  (130, 255, 255), (255, 120, 0),   True),
+    ("CYAN",   (85, 100, 80),   (99, 255, 255),  (255, 255, 0),   True),
+    ("YELLOW", (22, 120, 120),  (35, 255, 255),  (0, 255, 255),   True),
+    ("ORANGE", (9, 150, 120),   (20, 255, 255),  (0, 140, 255),   False),
+    ("RED",    (172, 150, 100), (8, 255, 255),   (0, 0, 255),     False),
 ]
 KERNEL = np.ones((5, 5), np.uint8)
 FONT = cv2.FONT_HERSHEY_DUPLEX
+
+
+def make_mask(hsv, lo, hi):
+    """inRange that also supports hue ranges which wrap around (lo hue > hi hue)."""
+    if lo[0] <= hi[0]:
+        return cv2.inRange(hsv, np.array(lo), np.array(hi))
+    part1 = cv2.inRange(hsv, np.array(lo), np.array((179, hi[1], hi[2])))
+    part2 = cv2.inRange(hsv, np.array((0, lo[1], lo[2])), np.array(hi))
+    return cv2.bitwise_or(part1, part2)
 
 
 def find_tip(mask):
@@ -34,13 +50,14 @@ def draw_header(img, active, enabled):
     bar = img.copy()
     cv2.rectangle(bar, (0, 0), (img.shape[1], 50), (20, 20, 20), -1)
     cv2.addWeighted(bar, 0.6, img, 0.4, 0, img)
-    for i, (name, _, _, bgr) in enumerate(COLORS):
-        x = 30 + i * 120
+    step = (img.shape[1] - 20) // len(COLORS)
+    for i, (name, _, _, bgr, _) in enumerate(COLORS):
+        x = 20 + i * step
         shown = bgr if enabled[i] else (90, 90, 90)
-        cv2.circle(img, (x, 25), 10, shown, -1, cv2.LINE_AA)
+        cv2.circle(img, (x, 25), 8, shown, -1, cv2.LINE_AA)
         if active[i]:
-            cv2.circle(img, (x, 25), 15, (255, 255, 255), 2, cv2.LINE_AA)
-        cv2.putText(img, name, (x + 22, 31), FONT, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+            cv2.circle(img, (x, 25), 13, (255, 255, 255), 2, cv2.LINE_AA)
+        cv2.putText(img, name, (x + 18, 30), FONT, 0.4, (255, 255, 255), 1, cv2.LINE_AA)
 
 
 class NeonPaintProcessor(VideoProcessorBase):
@@ -48,8 +65,8 @@ class NeonPaintProcessor(VideoProcessorBase):
 
     def __init__(self):
         self.lock = threading.Lock()
-        self.ranges = [(lo, hi) for _, lo, hi, _ in COLORS]
-        self.enabled = [True] * len(COLORS)
+        self.ranges = [(lo, hi) for _, lo, hi, _, _ in COLORS]
+        self.enabled = [on for *_, on in COLORS]
         self.last = [None] * len(COLORS)
         self.canvas = None
         self.core = None
@@ -75,7 +92,7 @@ class NeonPaintProcessor(VideoProcessorBase):
 
             hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
             tips = [
-                find_tip(cv2.inRange(hsv, np.array(lo), np.array(hi))) if on else None
+                find_tip(make_mask(hsv, lo, hi)) if on else None
                 for (lo, hi), on in zip(ranges, enabled)
             ]
 
@@ -103,9 +120,13 @@ class NeonPaintProcessor(VideoProcessorBase):
 # ---------------------------- UI ----------------------------
 st.title("🎨 Neon Air Paint")
 st.write(
-    "Hold a **pink, green or blue** object (like a highlighter cap or a colored "
-    "marker tip) up to your webcam and draw in the air. Each color paints its own "
-    "neon line. Click **START** and allow camera access."
+    "Hold a **colored object** (like a highlighter cap or a colored marker tip) "
+    "up to your webcam and draw in the air. Each color paints its own neon line. "
+    "Click **START** and allow camera access."
+)
+st.caption(
+    "🔒 Your webcam video is processed live and is not saved. "
+    "Nothing is stored unless you click Capture snapshot."
 )
 
 ctx = webrtc_streamer(
@@ -120,17 +141,29 @@ ctx = webrtc_streamer(
 
 # Sidebar: choose colors and fine-tune detection for your lighting
 st.sidebar.header("Colors")
-enabled = [st.sidebar.checkbox(name.title(), value=True, key=f"on_{name}") for name, *_ in COLORS]
+enabled = [
+    st.sidebar.checkbox(name.title(), value=on, key=f"on_{name}")
+    for name, _, _, _, on in COLORS
+]
+st.sidebar.caption("Red and orange are off by default because skin tones can trigger them.")
 
 new_ranges = []
 with st.sidebar.expander("Tune detection (HSV)"):
     st.caption("If a color isn't detected in your lighting, widen its range here.")
-    for name, lo, hi, _ in COLORS:
+    for name, lo, hi, _, _ in COLORS:
         st.markdown(f"**{name.title()}**")
-        h = st.slider("Hue", 0, 179, (lo[0], hi[0]), key=f"h_{name}")
+        wraps = lo[0] > hi[0]
+        if wraps:
+            # Red wraps around 0, so the hue slider is signed: -8 means hue 172.
+            h = st.slider("Hue (negative values wrap around)", -90, 90,
+                          (lo[0] - 180, hi[0]), key=f"h_{name}")
+            h_lo, h_hi = h[0] % 180, h[1] % 180
+        else:
+            h = st.slider("Hue", 0, 179, (lo[0], hi[0]), key=f"h_{name}")
+            h_lo, h_hi = h
         s = st.slider("Saturation", 0, 255, (lo[1], hi[1]), key=f"s_{name}")
         v = st.slider("Value", 0, 255, (lo[2], hi[2]), key=f"v_{name}")
-        new_ranges.append(((h[0], s[0], v[0]), (h[1], s[1], v[1])))
+        new_ranges.append(((h_lo, s[0], v[0]), (h_hi, s[1], v[1])))
 
 if ctx.video_processor:
     ctx.video_processor.enabled = enabled
@@ -167,7 +200,7 @@ if "snapshot" in st.session_state:
 with st.expander("Tips"):
     st.markdown(
         "- Use good, even lighting and a plain background.\n"
-        "- Avoid pink/green/blue clothing behind you, since it will be tracked too.\n"
+        "- Avoid clothing or objects in the same colors behind you, since they will be tracked too.\n"
         "- Drawing starts when the colored tip is visible in two consecutive frames; "
         "hide the tip to lift the pen.\n"
         "- If the camera won't connect on a school or office network, try home Wi-Fi or mobile data."
