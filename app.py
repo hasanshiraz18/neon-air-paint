@@ -7,7 +7,7 @@ import streamlit as st
 from streamlit_webrtc import VideoProcessorBase, webrtc_streamer
 
 st.set_page_config(page_title="Neon Air Paint", page_icon="🎨", layout="wide")
-
+st.caption("🔒 Your webcam video is processed live and is not saved. Nothing is stored unless you click Capture snapshot.")
 # name, HSV lower, HSV upper, BGR
 COLORS = [
     ("PINK",  (140, 112, 110), (169, 255, 255), (255, 0, 255)),
